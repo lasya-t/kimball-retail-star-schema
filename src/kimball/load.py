@@ -50,6 +50,7 @@ def load_day(con, day: date) -> dict:
         stage(con, day)
         run_file(con, "10_load_dims.sql", {"day": day})
         run_file(con, "20_load_facts.sql", {"day": day})
+        con.execute("INSERT INTO dw.batch_log (batch_day) VALUES (%s) ON CONFLICT DO NOTHING", (day,))
     after = counts(con)
     return {k: after[k] - before[k] for k in after}
 

@@ -38,6 +38,9 @@ CREATE TABLE dw.dim_customer (customer_key serial PRIMARY KEY, customer_code tex
 CREATE TABLE dw.dim_promotion (promotion_key serial PRIMARY KEY, promo_code text UNIQUE NOT NULL,
                                promo_name text, discount_pct numeric(5,2), start_date date, end_date date);
 
+-- one row per loaded batch day, so a re-sent old extract can be recognised
+CREATE TABLE dw.batch_log (batch_day date PRIMARY KEY, loaded_at timestamptz NOT NULL DEFAULT now());
+
 -- the -1 "unknown" members
 INSERT INTO dw.dim_product (product_key, product_code, product_name, category, valid_from, is_current)
 VALUES (-1, '?', 'Unknown', 'Unknown', '1900-01-01', true);

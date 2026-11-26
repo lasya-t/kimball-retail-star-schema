@@ -1,13 +1,16 @@
 -- Runs once per batch day, after staging is filled. %(day)s is the batch date.
+-- A re-sent older extract must not undo newer changes, so overwrites and new versions are gated on dates.
 
--- Type 1: overwrite in place.
+-- Type 1: overwrite in place, but only from the newest batch seen so far.
 INSERT INTO dw.dim_store (store_code, store_name, city, region)
 SELECT store_code, store_name, city, region FROM stg.stores
+WHERE %(day)s::date >= coalesce((SELECT max(batch_day) FROM dw.batch_log), date '1900-01-01')
 ON CONFLICT (store_code) DO UPDATE SET store_name = EXCLUDED.store_name, city = EXCLUDED.city,
                                        region = EXCLUDED.region;
 
 INSERT INTO dw.dim_customer (customer_code, customer_name, email, loyalty_tier)
 SELECT customer_code, customer_name, email, loyalty_tier FROM stg.customers
+WHERE %(day)s::date >= coalesce((SELECT max(batch_day) FROM dw.batch_log), date '1900-01-01')
 ON CONFLICT (customer_code) DO UPDATE SET customer_name = EXCLUDED.customer_name, email = EXCLUDED.email,
                                           loyalty_tier = EXCLUDED.loyalty_tier;
 
@@ -22,11 +25,13 @@ SET product_name = s.product_name, category = s.category, brand = s.brand, list_
 FROM stg.products s
 WHERE d.product_code = s.product_code AND d.is_current AND d.is_inferred;
 
--- Step 2: close the current version when a tracked attribute changed ...
+-- Step 2: close the current version when a tracked attribute changed, unless this feed is older than the
+-- current version (a replayed day would otherwise reverse a later change) ...
 UPDATE dw.dim_product d
 SET valid_to = %(day)s, is_current = false
 FROM stg.products s
 WHERE d.product_code = s.product_code AND d.is_current AND NOT d.is_inferred
+  AND %(day)s::date > d.valid_from
   AND (d.product_name, d.category, d.brand, d.list_price)
       IS DISTINCT FROM (s.product_name, s.category, s.brand, s.list_price);
 
